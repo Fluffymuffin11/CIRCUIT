@@ -58,15 +58,22 @@ export function useSelectionSet({ project, selection, setSelection, dispatch, sh
     setSelection(refs.length ? refs[refs.length - 1] : null);
   }, [setSelection]);
 
+  // Locked objects act as fixed anchors: they still count toward the alignment/distribution bounds
+  // but never receive a move of their own (#9).
+  const isLocked = useCallback((move: { type: SelectionRef["type"]; id: string }) => {
+    const object = move.type === "node" ? project.nodes.find((n) => n.id === move.id) : project.containers.find((c) => c.id === move.id);
+    return !!object?.locked;
+  }, [project]);
+
   const align = useCallback((edge: AlignEdge) => {
-    const moves = alignMoves(movablesFromRefs(project, selectedRefs), edge);
+    const moves = alignMoves(movablesFromRefs(project, selectedRefs), edge).filter((move) => !isLocked(move));
     if (moves.length) dispatch({ type: "objects.arrange", moves });
-  }, [project, selectedRefs, dispatch]);
+  }, [project, selectedRefs, dispatch, isLocked]);
 
   const distribute = useCallback((axis: DistributeAxis) => {
-    const moves = distributeMoves(movablesFromRefs(project, selectedRefs), axis);
+    const moves = distributeMoves(movablesFromRefs(project, selectedRefs), axis).filter((move) => !isLocked(move));
     if (moves.length) dispatch({ type: "objects.arrange", moves });
-  }, [project, selectedRefs, dispatch]);
+  }, [project, selectedRefs, dispatch, isLocked]);
 
   const duplicate = useCallback(() => {
     if (!selectedRefs.length) return;

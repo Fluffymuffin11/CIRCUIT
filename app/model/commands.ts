@@ -1,4 +1,5 @@
 import { containerForNode, reconcileNodeContainers } from "./containers";
+import { reorderById, type ReorderOp } from "./layers";
 import { reconcileNestedNodes } from "./nesting";
 import { getProjectObject } from "./projectObject";
 import type { CanvasSettings, Connection, DataFlowProcess, DiagramContainer, LibraryItem, Point, Project, Selection, SelectionRef, SystemNode } from "./types";
@@ -22,7 +23,11 @@ export type ProjectCommand =
   // Multi-object operations (#10) — each applied as one command so it is a single undo step.
   | { type: "objects.arrange"; moves: Array<{ type: "node" | "container"; id: string; x: number; y: number; width?: number; height?: number }> }
   | { type: "objects.delete"; refs: SelectionRef[] }
-  | { type: "objects.add"; nodes: SystemNode[]; containers: DiagramContainer[] };
+  | { type: "objects.add"; nodes: SystemNode[]; containers: DiagramContainer[] }
+  // Layer stacking order (#9) — reorders the node/container array, which is the paint order.
+  | { type: "object.reorder"; ref: SelectionRef; op: ReorderOp }
+  // Layer visibility (#9) — hide/show objects (single or a whole category) in one undo step.
+  | { type: "objects.setHidden"; refs: SelectionRef[]; hidden: boolean };
 
 export function applyProjectCommand(project: Project, command: ProjectCommand): Project {
   switch (command.type) {
@@ -123,6 +128,19 @@ export function applyProjectCommand(project: Project, command: ProjectCommand): 
     case "objects.add": {
       const containers = [...project.containers, ...command.containers];
       return { ...project, containers, nodes: reconcileNodeContainers(reconcileNestedNodes([...project.nodes, ...command.nodes]), containers) };
+    }
+    case "object.reorder":
+      return command.ref.type === "node"
+        ? { ...project, nodes: reorderById(project.nodes, command.ref.id, command.op) }
+        : { ...project, containers: reorderById(project.containers, command.ref.id, command.op) };
+    case "objects.setHidden": {
+      const nodeIds = new Set(command.refs.filter((ref) => ref.type === "node").map((ref) => ref.id));
+      const containerIds = new Set(command.refs.filter((ref) => ref.type === "container").map((ref) => ref.id));
+      return {
+        ...project,
+        nodes: project.nodes.map((node) => nodeIds.has(node.id) ? { ...node, hidden: command.hidden } : node),
+        containers: project.containers.map((container) => containerIds.has(container.id) ? { ...container, hidden: command.hidden } : container),
+      };
     }
   }
 }

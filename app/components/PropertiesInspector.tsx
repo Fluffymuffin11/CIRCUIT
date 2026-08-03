@@ -4,7 +4,8 @@ import { cloneCompositeContent } from "../model/compositeTemplates";
 import { createId } from "../model/project";
 import { getProjectObject } from "../model/projectObject";
 import { connectionRoute } from "../model/routing";
-import type { Capability, Connection, ConnectionArrowStyle, ConnectionLineStyle, DataFlowProcess, DiagramContainer, Direction, PortDraft, PortSide, PrimitiveKind, Project, Selection, SystemNode } from "../model/types";
+import type { ReorderOp } from "../model/layers";
+import type { Capability, Connection, ConnectionArrowStyle, ConnectionLineStyle, DataFlowProcess, DiagramContainer, Direction, PortDraft, PortSide, PrimitiveKind, Project, Selection, SelectionRef, SystemNode } from "../model/types";
 
 type PropertiesInspectorProps = {
   project: Project;
@@ -20,7 +21,24 @@ type PropertiesInspectorProps = {
   onUpdateContainer: (id: string, patch: Partial<DiagramContainer>, coalesceKey?: string) => void;
   onUpdateConnection: (id: string, patch: Partial<Connection>, coalesceKey?: string) => void;
   onUpdateProcess: (id: string, patch: Partial<DataFlowProcess>, coalesceKey?: string) => void;
+  onReorder: (ref: SelectionRef, op: ReorderOp) => void;
 };
+
+// Lock toggle + stacking-order controls shared by node and container selections (#9).
+function ArrangeSection({ ref, locked, onToggleLock, onReorder }: { ref: SelectionRef; locked: boolean; onToggleLock: (locked: boolean) => void; onReorder: (ref: SelectionRef, op: ReorderOp) => void; }) {
+  return (
+    <section className="property-section arrange-section">
+      <h3>Arrangement</h3>
+      <label className="inline-check lock-toggle"><input type="checkbox" checked={locked} onChange={(event) => onToggleLock(event.target.checked)} /> Lock position <small>Keeps it selectable but prevents accidental moves.</small></label>
+      <div className="z-order-actions" aria-label="Stacking order">
+        <button onClick={() => onReorder(ref, "back")} title="Send to back">To back</button>
+        <button onClick={() => onReorder(ref, "backward")} title="Send backward">Backward</button>
+        <button onClick={() => onReorder(ref, "forward")} title="Bring forward">Forward</button>
+        <button onClick={() => onReorder(ref, "front")} title="Bring to front">To front</button>
+      </div>
+    </section>
+  );
+}
 
 export function PropertiesInspector({
   project,
@@ -36,6 +54,7 @@ export function PropertiesInspector({
   onUpdateContainer,
   onUpdateConnection,
   onUpdateProcess,
+  onReorder,
 }: PropertiesInspectorProps) {
   const selectedContainer = selection?.type === "container" ? getProjectObject(project, "container", selection.id) : undefined;
   const selectedNode = selection?.type === "node" ? getProjectObject(project, "node", selection.id) : undefined;
@@ -53,6 +72,7 @@ export function PropertiesInspector({
           <section className="property-section"><h3>Location</h3><label>Name<input value={selectedContainer.name} onChange={(event) => onUpdateContainer(selectedContainer.id, { name: event.target.value }, `container-name:${selectedContainer.id}`)} /></label><label>Description<textarea rows={3} value={selectedContainer.description} onChange={(event) => onUpdateContainer(selectedContainer.id, { description: event.target.value }, `container-desc:${selectedContainer.id}`)} /></label><div className="field-row"><label>Type<select value={selectedContainer.kind} onChange={(event) => onUpdateContainer(selectedContainer.id, { kind: event.target.value as DiagramContainer["kind"] })}><option value="logical">Logical</option><option value="physical">Physical</option></select></label><label>Color<input className="color-field" type="color" value={selectedContainer.color} onChange={(event) => onUpdateContainer(selectedContainer.id, { color: event.target.value }, `container-color:${selectedContainer.id}`)} /></label></div><label>Fill opacity <span className="value-label">{Math.round(selectedContainer.opacity * 100)}%</span><input type="range" min="0.04" max="0.35" step="0.01" value={selectedContainer.opacity} onChange={(event) => onUpdateContainer(selectedContainer.id, { opacity: Number(event.target.value) }, `container-opacity:${selectedContainer.id}`)} /></label></section>
           <section className="property-section"><h3>Geometry</h3><div className="field-row"><label>X<input type="number" value={selectedContainer.x} onChange={(event) => onUpdateContainer(selectedContainer.id, { x: Number(event.target.value) }, `container-x:${selectedContainer.id}`)} /></label><label>Y<input type="number" value={selectedContainer.y} onChange={(event) => onUpdateContainer(selectedContainer.id, { y: Number(event.target.value) }, `container-y:${selectedContainer.id}`)} /></label></div><div className="field-row"><label>Width<input type="number" min="240" value={selectedContainer.width} onChange={(event) => onUpdateContainer(selectedContainer.id, { width: Math.max(240, Number(event.target.value)) }, `container-width:${selectedContainer.id}`)} /></label><label>Height<input type="number" min="160" value={selectedContainer.height} onChange={(event) => onUpdateContainer(selectedContainer.id, { height: Math.max(160, Number(event.target.value)) }, `container-height:${selectedContainer.id}`)} /></label></div></section>
           <section className="property-section"><h3>Contained systems <span>{project.nodes.filter((node) => node.containerId === selectedContainer.id).length}</span></h3><p className="helper-copy">Membership updates automatically when a system is moved fully inside or outside this container.</p>{project.nodes.filter((node) => node.containerId === selectedContainer.id).map((node) => <div className="container-member" key={node.id}><i style={{ background: node.color }} /><span>{node.name}</span></div>)}</section>
+          <ArrangeSection ref={{ type: "container", id: selectedContainer.id }} locked={!!selectedContainer.locked} onToggleLock={(locked) => onUpdateContainer(selectedContainer.id, { locked })} onReorder={onReorder} />
         </div>
       )}
 
@@ -66,6 +86,7 @@ export function PropertiesInspector({
           <section className="property-section ports-section"><h3>Ports <span>{selectedNode.ports.length}</span></h3><p className="helper-copy">Drag tiles on the canvas to move them along or between edges. Use the corner handle to resize.</p>{selectedNode.ports.map((port) => <div className="port-layout-editor" key={port.id}><div className="port-editor-heading"><i style={{ background: capabilityConfig[port.capability].color }} /><strong>{port.capability} {port.subtype}</strong><button onClick={() => onUpdateNode(selectedNode.id, { ports: selectedNode.ports.filter((item) => item.id !== port.id) })}>×</button></div><label>Label<input value={port.name} onChange={(event) => onUpdateNode(selectedNode.id, { ports: selectedNode.ports.map((item) => item.id === port.id ? { ...item, name: event.target.value } : item) }, `port-name:${port.id}`)} /></label><label>Secondary identifier<input placeholder="Optional port, channel, or role" value={port.secondaryIdentifier ?? ""} onChange={(event) => onUpdateNode(selectedNode.id, { ports: selectedNode.ports.map((item) => item.id === port.id ? { ...item, secondaryIdentifier: event.target.value } : item) }, `port-secondary:${port.id}`)} /></label><div className="field-row"><label>Edge<select value={port.side ?? (port.direction === "inbound" ? "left" : "right")} onChange={(event) => onUpdateNode(selectedNode.id, { ports: selectedNode.ports.map((item) => item.id === port.id ? { ...item, side: event.target.value as PortSide } : item) })}><option value="left">Left</option><option value="right">Right</option><option value="top">Top</option><option value="bottom">Bottom</option></select></label><label>Offset <span className="value-label">{Math.round((port.offset ?? .5) * 100)}%</span><input type="range" min=".04" max=".96" step=".01" value={port.offset ?? .5} onChange={(event) => onUpdateNode(selectedNode.id, { ports: selectedNode.ports.map((item) => item.id === port.id ? { ...item, offset: Number(event.target.value) } : item) }, `port-offset:${port.id}`)} /></label></div><div className="field-row"><label>Width<input type="number" min="56" value={port.width ?? 92} onChange={(event) => onUpdateNode(selectedNode.id, { ports: selectedNode.ports.map((item) => item.id === port.id ? { ...item, width: Math.max(56, Number(event.target.value)) } : item) }, `port-width:${port.id}`)} /></label><label>Height<input type="number" min="24" value={port.height ?? 34} onChange={(event) => onUpdateNode(selectedNode.id, { ports: selectedNode.ports.map((item) => item.id === port.id ? { ...item, height: Math.max(24, Number(event.target.value)) } : item) }, `port-height:${port.id}`)} /></label></div><small>{port.direction} · semantics remain independent of edge placement</small></div>)}
             <div className="add-port-box"><div className="field-row"><label>Direction<select value={portDraft.direction} onChange={(event) => { const direction = event.target.value as Direction; setPortDraft((current) => ({ ...current, direction, side: direction === "inbound" ? "left" : "right" })); }}><option value="inbound">Inbound</option><option value="outbound">Outbound</option></select></label><label>Side<select value={portDraft.side} onChange={(event) => setPortDraft((current) => ({ ...current, side: event.target.value as PortSide }))}><option value="left">Left</option><option value="right">Right</option><option value="top">Top</option><option value="bottom">Bottom</option></select></label></div><label>Protocol<select value={portDraft.capability} onChange={(event) => { const capability = event.target.value as Capability; setPortDraft((current) => ({ ...current, capability, subtype: capabilityConfig[capability].subtypes[0] })); }}>{selectedNode.capabilities.map((capability) => <option key={capability}>{capability}</option>)}</select></label><label>Subtype<select value={portDraft.subtype} onChange={(event) => setPortDraft((current) => ({ ...current, subtype: event.target.value }))}>{capabilityConfig[portDraft.capability].subtypes.map((subtype) => <option key={subtype}>{subtype}</option>)}</select></label><label>Port label<input placeholder="Optional friendly name" value={portDraft.name} onChange={(event) => setPortDraft((current) => ({ ...current, name: event.target.value }))} /></label><label>Secondary identifier<input placeholder="Optional port, channel, or role" value={portDraft.secondaryIdentifier} onChange={(event) => setPortDraft((current) => ({ ...current, secondaryIdentifier: event.target.value }))} /></label><button className="button secondary full" onClick={onAddPort}>＋ Add connection point</button></div>
           </section>
+          <ArrangeSection ref={{ type: "node", id: selectedNode.id }} locked={!!selectedNode.locked} onToggleLock={(locked) => onUpdateNode(selectedNode.id, { locked })} onReorder={onReorder} />
         </div>
       )}
 

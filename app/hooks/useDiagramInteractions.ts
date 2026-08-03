@@ -124,6 +124,8 @@ export function useDiagramInteractions({ project, zoom, setSelection, updateNode
     const additive = event.shiftKey || event.ctrlKey || event.metaKey;
     const group = selectAtPointer({ type: "node", id: node.id }, additive);
     if (additive) return; // shift/ctrl-click toggles membership without moving
+    if (node.locked) return; // locked: still selected above for inspection, but not movable (#9)
+    // groupDragContext skips locked members, so they stay put during a group drag (#9).
     const { origins, bounds, candidates } = groupDragContext(project, group);
     const anchor = origins.find((origin) => origin.ref.type === "node" && origin.ref.id === node.id) ?? origins[0];
     const snapToGrid = project.canvas.snapToGrid !== false;
@@ -143,6 +145,7 @@ export function useDiagramInteractions({ project, zoom, setSelection, updateNode
   };
 
   const beginResize = (event: ReactPointerEvent, node: SystemNode) => {
+    if (node.locked) return; // #9
     event.stopPropagation();
     const startX = event.clientX;
     const startY = event.clientY;
@@ -154,7 +157,7 @@ export function useDiagramInteractions({ project, zoom, setSelection, updateNode
   };
 
   const beginPortDrag = (event: ReactPointerEvent<HTMLElement>, node: SystemNode, port: Port) => {
-    if (event.button !== 0 || (event.target as HTMLElement).closest(".port-resize-handle")) return;
+    if (event.button !== 0 || node.locked || (event.target as HTMLElement).closest(".port-resize-handle")) return;
     event.stopPropagation();
     setSelection({ type: "node", id: node.id });
     const element = event.currentTarget;
@@ -182,6 +185,7 @@ export function useDiagramInteractions({ project, zoom, setSelection, updateNode
   };
 
   const beginPortResize = (event: ReactPointerEvent<HTMLElement>, node: SystemNode, port: Port) => {
+    if (node.locked) return; // #9
     event.preventDefault(); event.stopPropagation();
     const startX = event.clientX; const startY = event.clientY;
     const startWidth = port.width ?? 92; const startHeight = port.height ?? 34;

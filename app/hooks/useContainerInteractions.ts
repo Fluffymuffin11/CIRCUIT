@@ -21,6 +21,8 @@ export function useContainerInteractions({ project, zoom, selectAtPointer, moveO
     const additive = event.shiftKey || event.ctrlKey || event.metaKey;
     const group = selectAtPointer({ type: "container", id: container.id }, additive);
     if (additive) return;
+    if (container.locked) return; // locked: selected above for inspection, not movable (#9)
+    // groupDragContext skips locked members, so they stay put during a group drag (#9).
     const { origins, bounds, candidates } = groupDragContext(project, group);
     const anchor = origins.find((origin) => origin.ref.type === "container" && origin.ref.id === container.id) ?? origins[0];
     const snapToGrid = project.canvas.snapToGrid !== false;
@@ -38,7 +40,7 @@ export function useContainerInteractions({ project, zoom, selectAtPointer, moveO
   };
 
   const beginContainerResize = (event: ReactPointerEvent<HTMLButtonElement>, container: DiagramContainer) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || container.locked) return; // #9
     event.stopPropagation();
     event.preventDefault();
     const startX = event.clientX;

@@ -24,6 +24,7 @@ export function SystemNodeLayer({ project, selection, connectionMode, connecting
   return (
     <>
       {[...project.nodes].sort((a, b) => (a.kind === "nestable" ? -1 : 0) - (b.kind === "nestable" ? -1 : 0)).map((node) => {
+        if (node.hidden) return null; // hidden from canvas but still listed in the Layers panel (#9)
         const selected = isSelected("node", node.id) || (selection?.type === "node" && selection.id === node.id);
         const inActiveProcess = Boolean(activeProcess?.checkpoints.includes(node.id) || activeRoute.some((edgeId) => {
           const edge = getProjectObject(project, "connection", edgeId);

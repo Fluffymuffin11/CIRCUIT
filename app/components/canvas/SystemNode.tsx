@@ -30,7 +30,7 @@ export function SystemNode({ project, node, selected, inActiveProcess, connectio
 
   return (
     <article
-      className={`system-node ${node.kind === "nestable" ? "nested-node" : ""} ${node.nestedParentId ? "nested-child" : ""} ${project.presentation === "clean" ? "clean-view" : "detailed-view"} ${selected ? "selected" : ""} ${inActiveProcess ? "process-node" : ""}`}
+      className={`system-node ${node.kind === "nestable" ? "nested-node" : ""} ${node.nestedParentId ? "nested-child" : ""} ${project.presentation === "clean" ? "clean-view" : "detailed-view"} ${selected ? "selected" : ""} ${inActiveProcess ? "process-node" : ""} ${node.locked ? "locked" : ""}`}
       style={{ left: node.x, top: node.y, width: node.width, height: node.height, "--node-accent": node.color, "--process-accent": activeProcess?.color ?? node.color } as CSSProperties}
       onPointerDown={(event) => {
         if (!selected) event.currentTarget.dataset.selectOnly = "true";
@@ -38,6 +38,7 @@ export function SystemNode({ project, node, selected, inActiveProcess, connectio
       }}
     >
       <div className="node-topline" />
+      {node.locked && <span className="lock-badge" title="Locked — unlock in Properties to move" aria-label="Locked">🔒</span>}
       {node.kind === "nestable"
         ? <div className="nested-node-header"><span>Nested group</span><strong>{node.name}</strong><small>{project.nodes.filter((item) => item.nestedParentId === node.id).length} contained systems · shared external ports</small></div>
         : project.presentation === "clean"
@@ -92,10 +93,10 @@ export function SystemNode({ project, node, selected, inActiveProcess, connectio
     const index = sameSide.findIndex((item) => item.id === port.id);
     const position = `${(port.offset ?? (index + 1) / (sameSide.length + 1)) * 100}%`;
     const style: CSSProperties & { "--port-color": string } = { "--port-color": capabilityConfig[port.capability].color, width: port.width ?? 92, height: port.height ?? 34, ...(side === "left" || side === "right" ? { top: position } : { left: position }) };
-    return <button key={port.id} className={`port node-port side-${side} ${connectionMode ? "target-ready" : ""} ${connecting?.portId === port.id ? "source-active" : ""}`} style={style} onPointerDown={(event) => { if (connectionMode) { event.stopPropagation(); return; } if (!selected) event.currentTarget.dataset.selectOnly = "true"; onBeginPortDrag(event, node, port); }} onClick={(event) => { if (event.currentTarget.dataset.selectOnly) { delete event.currentTarget.dataset.selectOnly; return; } if (!event.currentTarget.dataset.suppressClick) onPortClick(node, port); }} title={`${port.capability} ${port.subtype}`}><span className="port-copy"><strong>{port.name}</strong>{port.secondaryIdentifier && <small>{port.secondaryIdentifier}</small>}</span><i />{selected && !connectionMode && <span className="port-resize-handle" onPointerDown={(event) => onBeginPortResize(event, node, port)} />}</button>;
+    return <button key={port.id} className={`port node-port side-${side} ${connectionMode ? "target-ready" : ""} ${connecting?.portId === port.id ? "source-active" : ""}`} style={style} onPointerDown={(event) => { if (connectionMode) { event.stopPropagation(); return; } if (!selected) event.currentTarget.dataset.selectOnly = "true"; onBeginPortDrag(event, node, port); }} onClick={(event) => { if (event.currentTarget.dataset.selectOnly) { delete event.currentTarget.dataset.selectOnly; return; } if (!event.currentTarget.dataset.suppressClick) onPortClick(node, port); }} title={`${port.capability} ${port.subtype}`}><span className="port-copy"><strong>{port.name}</strong>{port.secondaryIdentifier && <small>{port.secondaryIdentifier}</small>}</span><i />{selected && !connectionMode && !node.locked && <span className="port-resize-handle" onPointerDown={(event) => onBeginPortResize(event, node, port)} />}</button>;
   })
 }
-{ selected && <button className="resize-handle" onPointerDown={(event) => onBeginResize(event, node)} aria-label={`Resize ${node.name}`} /> }
+{ selected && !node.locked && <button className="resize-handle" onPointerDown={(event) => onBeginResize(event, node)} aria-label={`Resize ${node.name}`} /> }
     </article >
   );
 }

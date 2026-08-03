@@ -78,6 +78,10 @@ export type SystemNode = {
   containerId?: string;
   nestedParentId?: string;
   composite?: CompositeNodeContent;
+  // Locked objects stay selectable for inspection but cannot be moved or resized (#9).
+  locked?: boolean;
+  // Hidden objects are removed from the canvas but stay listed in the Layers panel (#9).
+  hidden?: boolean;
 };
 
 export type DiagramContainer = {
@@ -91,6 +95,10 @@ export type DiagramContainer = {
   height: number;
   color: string;
   opacity: number;
+  // Locked containers stay selectable but cannot be moved or resized (#9).
+  locked?: boolean;
+  // Hidden containers are removed from the canvas but stay listed in the Layers panel (#9).
+  hidden?: boolean;
 };
 
 export type Connection = {

@@ -21,6 +21,8 @@ type CanvasToolbarProps = {
   breadcrumb: string[];
   snapToGrid: boolean;
   onToggleSnap: () => void;
+  layersOpen: boolean;
+  onToggleLayers: () => void;
   onFind: () => void;
   onSelect: () => void;
   onPan: () => void;
@@ -59,7 +61,7 @@ function ToolbarTooltip({
 }
 
 export function CanvasToolbar(props: CanvasToolbarProps) {
-  const { canvas, zoom, connecting, containerEditing, canUndo, canRedo, canFitSelection, panning, breadcrumb, snapToGrid } = props;
+  const { canvas, zoom, connecting, containerEditing, canUndo, canRedo, canFitSelection, panning, breadcrumb, snapToGrid, layersOpen } = props;
   return (
     <div className="canvas-toolbar">
       <div className="tool-group">
@@ -86,6 +88,7 @@ export function CanvasToolbar(props: CanvasToolbarProps) {
         <button className="tool" onClick={props.onRedo} disabled={!canRedo} aria-label="Redo" title="Redo (Ctrl+Y)">↻</button>
         <span className="tool-separator" />
         <button className={`tool ${snapToGrid ? "active" : ""}`} onClick={props.onToggleSnap} aria-label="Toggle grid snapping" aria-pressed={snapToGrid} title={`Grid snapping: ${snapToGrid ? "on" : "off"}`}>⊞</button>
+        <button className={`tool ${layersOpen ? "active" : ""}`} onClick={props.onToggleLayers} aria-label="Toggle layers panel" aria-pressed={layersOpen} title="Layers (visibility, lock, stacking)">▤</button>
         <button className="tool" onClick={props.onFind} aria-label="Find in document" title="Find (Ctrl+F)">⌕</button>
       </div>
       <div className="canvas-crumb">{breadcrumb.length

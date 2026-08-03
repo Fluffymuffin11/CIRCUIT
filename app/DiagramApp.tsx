@@ -7,9 +7,11 @@ import { ThemeToggle } from "./components/ThemeToggle";
 import { useGroupResize } from "./hooks/useGroupResize";
 import type { Guide } from "./model/guides";
 import { SelectionActions } from "./components/SelectionActions";
+import { LayersPanel } from "./components/LayersPanel";
 import { useSelectionSet } from "./hooks/useSelectionSet";
 import { useMarquee } from "./hooks/useMarquee";
 import type { ArrangeMove } from "./model/arrange";
+import type { ReorderOp } from "./model/layers";
 import { ConnectionLayer } from "./components/canvas/ConnectionLayer";
 import { ContainerLayer } from "./components/canvas/ContainerLayer";
 import { SystemNodeLayer } from "./components/canvas/SystemNodeLayer"; import { Minimap } from "./components/Minimap"; import { DocumentSearch } from "./components/DocumentSearch";
@@ -26,7 +28,7 @@ import { connectionRoute, orthogonalRoutePoints } from "./model/routing";
 import { boundsFromContainers, boundsFromNodes, boundsFromPoints, expandBounds, gridBackgroundStyle, nodeBounds, unionBounds } from "./model/viewport";
 import { containerBounds } from "./model/containers";
 import { nearestConnectionPort } from "./model/connectionHitTest";
-import type { Bounds, Connection, DataFlowProcess as Process, DiagramContainer, LibraryItem, Port, PortDraft, PrimitiveKind, SystemNode } from "./model/types";
+import type { Bounds, Connection, DataFlowProcess as Process, DiagramContainer, LibraryItem, Port, PortDraft, PrimitiveKind, SelectionRef, SystemNode } from "./model/types";
 import { downloadJson } from "./utils/download";
 export default function DiagramApp() {
   const { project, setProject, dispatch, undo, redo, canUndo, canRedo } = useProjectDocument();
@@ -41,6 +43,7 @@ export default function DiagramApp() {
   const [exportOpen, setExportOpen] = useState(false);
   const [processOpen, setProcessOpen] = useState(true);
   const [containerEditing, setContainerEditing] = useState(false);
+  const [layersOpen, setLayersOpen] = useState(false);
   const [newProjectName, setNewProjectName] = useState("New healthcare integration");
   const [newProjectDescription, setNewProjectDescription] = useState("");
   const [newTemplateName, setNewTemplateName] = useState("");
@@ -105,6 +108,16 @@ export default function DiagramApp() {
   const showToast = (message: string) => setToast(message);
   const moveObjects = useCallback((moves: ArrangeMove[], coalesceKey?: string) => dispatch({ type: "objects.arrange", moves }, coalesceKey), [dispatch]);
   const [guides, setGuides] = useState<Guide[]>([]);
+  const reorderObject = useCallback((ref: SelectionRef, op: ReorderOp) => dispatch({ type: "object.reorder", ref, op }), [dispatch]);
+  const setObjectsHidden = useCallback((refs: SelectionRef[], hidden: boolean) => { if (refs.length) dispatch({ type: "objects.setHidden", refs, hidden }); }, [dispatch]);
+  const setObjectLocked = useCallback((ref: SelectionRef, locked: boolean) => dispatch(ref.type === "node" ? { type: "node.update", id: ref.id, patch: { locked } } : { type: "container.update", id: ref.id, patch: { locked } }), [dispatch]);
+  // Connections whose source or target node is hidden should not paint (#9). Nodes/containers filter
+  // themselves inside their layers; here we only project the connection set fed to ConnectionLayer.
+  const canvasProject = useMemo(() => {
+    const hiddenNodes = new Set(project.nodes.filter((node) => node.hidden).map((node) => node.id));
+    if (!hiddenNodes.size) return project;
+    return { ...project, connections: project.connections.filter((edge) => !hiddenNodes.has(edge.sourceNodeId) && !hiddenNodes.has(edge.targetNodeId)) };
+  }, [project]);
   const selectionSet = useSelectionSet({ project, selection, setSelection, dispatch, showToast });
   const { marquee, beginMarquee } = useMarquee({ canvasRef, toCanvasPoint, project, replaceRefs: selectionSet.replaceRefs });
   const groupResize = useGroupResize({ project, selectedRefs: selectionSet.selectedRefs, zoom, moveObjects });
@@ -321,6 +334,8 @@ export default function DiagramApp() {
               breadcrumb={selectionBreadcrumb(project, selection)}
               snapToGrid={project.canvas.snapToGrid !== false}
               onToggleSnap={() => dispatch({ type: "canvas.update", patch: { snapToGrid: project.canvas.snapToGrid === false } })}
+              layersOpen={layersOpen}
+              onToggleLayers={() => setLayersOpen((value) => !value)}
               onFind={nav.openSearch}
               onSelect={() => {
                 setConnectionMode(false);
@@ -391,7 +406,7 @@ export default function DiagramApp() {
 
                 <ContainerLayer containers={project.containers} selection={selection} editing={containerEditing} viewportBounds={viewportBounds} isSelected={selectionSet.isSelected} onBeginDrag={beginContainerDrag} onBeginResize={beginContainerResize} />
                 <ConnectionLayer
-                  project={project}
+                  project={canvasProject}
                   selection={selection}
                   activeRoute={activeRoute}
                   activeProcess={activeProcess}
@@ -440,7 +455,8 @@ export default function DiagramApp() {
 
               {marquee && <div className="marquee" style={{ left: marquee.x, top: marquee.y, width: marquee.width, height: marquee.height }} />}
               <SelectionActions count={selectionSet.count} onAlign={selectionSet.align} onDistribute={selectionSet.distribute} onDuplicate={selectionSet.duplicate} onDelete={selectionSet.removeSelected} />
-              <Minimap nodes={project.nodes} containers={project.containers} canvas={project.canvas} pan={pan} zoom={zoom} viewportRef={canvasRef} panTo={panTo} />
+              {layersOpen && <LayersPanel project={project} selection={selection} onSelect={setSelection} onSetHidden={setObjectsHidden} onSetLocked={setObjectLocked} onReorder={reorderObject} onClose={() => setLayersOpen(false)} />}
+              <Minimap nodes={project.nodes.filter((node) => !node.hidden)} containers={project.containers.filter((container) => !container.hidden)} canvas={project.canvas} pan={pan} zoom={zoom} viewportRef={canvasRef} panTo={panTo} />
               <div className="canvas-hint">{containerEditing ? "Container mode · Drag or resize locations · " : "Scroll to pan · Ctrl+scroll to zoom at cursor · "}{project.canvas.mode === "infinite" ? "Infinite canvas" : `${project.canvas.width} × ${project.canvas.height}`} · Snap {GRID}px</div>
             </div>
 
@@ -483,6 +499,7 @@ export default function DiagramApp() {
             onUpdateContainer={updateContainer}
             onUpdateConnection={updateConnection}
             onUpdateProcess={updateProcess}
+            onReorder={reorderObject}
           />
         </div> 
       : 

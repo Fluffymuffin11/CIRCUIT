@@ -72,7 +72,8 @@ export type DragOrigin = { ref: SelectionRef; x: number; y: number; width: numbe
 export function groupDragContext(project: Project, group: SelectionRef[]): { origins: DragOrigin[]; bounds: Bounds; candidates: Bounds[] } {
   const origins = group.flatMap((ref): DragOrigin[] => {
     const object = ref.type === "node" ? project.nodes.find((n) => n.id === ref.id) : project.containers.find((c) => c.id === ref.id);
-    return object ? [{ ref, x: object.x, y: object.y, width: object.width, height: object.height }] : [];
+    // Locked members stay put during a group drag: keep them selected but out of the moving set (#9).
+    return object && !object.locked ? [{ ref, x: object.x, y: object.y, width: object.width, height: object.height }] : [];
   });
   const minX = Math.min(...origins.map((o) => o.x));
   const minY = Math.min(...origins.map((o) => o.y));
