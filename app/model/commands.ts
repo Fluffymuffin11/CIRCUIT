@@ -129,10 +129,16 @@ export function applyProjectCommand(project: Project, command: ProjectCommand): 
       const containers = [...project.containers, ...command.containers];
       return { ...project, containers, nodes: reconcileNodeContainers(reconcileNestedNodes([...project.nodes, ...command.nodes]), containers) };
     }
-    case "object.reorder":
-      return command.ref.type === "node"
-        ? { ...project, nodes: reorderById(project.nodes, command.ref.id, command.op) }
-        : { ...project, containers: reorderById(project.containers, command.ref.id, command.op) };
+    case "object.reorder": {
+      // No-op reorders (already at that depth) return the same array reference, so return `project`
+      // unchanged — commit() dedupes by reference and records no empty undo step.
+      if (command.ref.type === "node") {
+        const nodes = reorderById(project.nodes, command.ref.id, command.op);
+        return nodes === project.nodes ? project : { ...project, nodes };
+      }
+      const containers = reorderById(project.containers, command.ref.id, command.op);
+      return containers === project.containers ? project : { ...project, containers };
+    }
     case "objects.setHidden": {
       const nodeIds = new Set(command.refs.filter((ref) => ref.type === "node").map((ref) => ref.id));
       const containerIds = new Set(command.refs.filter((ref) => ref.type === "container").map((ref) => ref.id));

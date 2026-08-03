@@ -136,9 +136,10 @@ export function useSelectionSet({ project, selection, setSelection, dispatch, sh
   // Arrow-key nudge: one grid cell (fine) or five (coarse, with Shift). Coalesced into one undo step.
   const nudge = useCallback((dx: number, dy: number) => {
     if (!selectedRefs.length) return;
-    const moves = movablesFromRefs(project, selectedRefs).map((box) => ({ type: box.ref.type, id: box.ref.id, x: box.x + dx, y: box.y + dy }));
+    // Locked objects stay put on a keyboard nudge, same as pointer drag/align/distribute (#9).
+    const moves = movablesFromRefs(project, selectedRefs).filter((box) => !isLocked(box.ref)).map((box) => ({ type: box.ref.type, id: box.ref.id, x: box.x + dx, y: box.y + dy }));
     if (moves.length) dispatch({ type: "objects.arrange", moves }, "nudge");
-  }, [project, selectedRefs, dispatch]);
+  }, [project, selectedRefs, dispatch, isLocked]);
 
   // Editing shortcuts — ignored while a form field is focused.
   useEffect(() => {

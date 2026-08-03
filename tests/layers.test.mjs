@@ -34,10 +34,11 @@ test("locked is a persisted, migration-safe field on nodes and containers", asyn
 });
 
 test("interaction hooks keep locked objects selectable but immovable", async () => {
-  const [nodeHook, containerHook, guides] = await Promise.all([
+  const [nodeHook, containerHook, guides, selectionSet] = await Promise.all([
     read("app/hooks/useDiagramInteractions.ts"),
     read("app/hooks/useContainerInteractions.ts"),
     read("app/model/guides.ts"),
+    read("app/hooks/useSelectionSet.ts"),
   ]);
   // the grabbed object is gated after selection so inspection still works
   assert.match(nodeHook, /if \(node\.locked\) return;/);
@@ -47,6 +48,16 @@ test("interaction hooks keep locked objects selectable but immovable", async () 
   // resize is blocked too
   assert.match(nodeHook, /node\.locked\) return/);
   assert.match(containerHook, /container\.locked\) return/);
+  // every move path honors locking: align, distribute, AND keyboard nudge filter out locked objects
+  const nudge = selectionSet.slice(selectionSet.indexOf("const nudge"), selectionSet.indexOf("const nudge") + 400);
+  assert.match(nudge, /filter\(\(box\) => !isLocked\(box\.ref\)\)/);
+});
+
+test("no-op reorder keeps the same project reference so it records no undo step", async () => {
+  const commands = await read("app/model/commands.ts");
+  // the object.reorder reducer returns `project` unchanged when reorderById is a no-op
+  assert.match(commands, /nodes === project\.nodes \? project/);
+  assert.match(commands, /containers === project\.containers \? project/);
 });
 
 test("properties panel exposes lock toggle and stacking controls", async () => {
